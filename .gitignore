@@ -9,3 +9,5 @@ data/gap-log.jsonl
 data/*.log
 !data/gap-seed.jsonl
 .DS_Store
+.vercel
+.env*

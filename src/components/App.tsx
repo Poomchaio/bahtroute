@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GapChart, type GapPoint } from "@/components/GapChart";
 import { formatBaht, formatNum, formatPct, formatTime, shortAddr } from "@/lib/format";
 import { translator, type Key, type Lang } from "@/lib/i18n";
+import { rankOpportunities, type RankedOpportunity } from "@/lib/rank";
 import { SOL_MINT } from "@/lib/tokens";
 import {
   detectWallets,
@@ -35,10 +36,12 @@ interface MarketRow {
   worldThb: number | null;
   gapPct: number | null;
   spreadPct: number;
+  deposit?: "solana" | "check" | "no";
 }
 
 interface Markets {
   exchange: { id: string; name: string; tradeFeePct: number };
+  asOf: string;
   rows: MarketRow[];
 }
 
@@ -117,6 +120,7 @@ export function App() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const workbenchRef = useRef<HTMLElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deposit, setDeposit] = useState("");
@@ -233,27 +237,49 @@ export function App() {
     setHoldings([]);
   }
 
-  async function checkRoutes() {
-    setQuoting(true);
-    setQuoteError(null);
-    setStepError(null);
-    setSwapPhase("idle");
-    setSendPhase("idle");
-    setSwapSig(null);
-    setSendSig(null);
-    setSwapOut(null);
-    try {
-      const q = await api<Quote>(`/api/quote?mint=${encodeURIComponent(mint)}&amount=${encodeURIComponent(amount)}`);
-      setQuote(q);
-      setSelectedId(q.bestCertainId ?? q.bestId);
-      setChartSymbol(q.token.symbol === "SOL" || q.token.symbol === "USDT" || q.token.symbol === "USDC" ? "JUP" : q.token.symbol);
-      setSendAmount("");
-    } catch (err) {
-      setQuote(null);
-      setQuoteError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setQuoting(false);
-    }
+  const checkRoutes = useCallback(
+    async (mintOverride?: string, amountOverride?: string) => {
+      const useMint = mintOverride ?? mint;
+      const useAmount = amountOverride ?? amount;
+      setQuoting(true);
+      setQuoteError(null);
+      setStepError(null);
+      setSwapPhase("idle");
+      setSendPhase("idle");
+      setSwapSig(null);
+      setSendSig(null);
+      setSwapOut(null);
+      try {
+        const q = await api<Quote>(
+          `/api/quote?mint=${encodeURIComponent(useMint)}&amount=${encodeURIComponent(useAmount)}`,
+        );
+        setQuote(q);
+        setSelectedId(q.bestCertainId ?? q.bestId);
+        setChartSymbol(
+          q.token.symbol === "SOL" || q.token.symbol === "USDT" || q.token.symbol === "USDC"
+            ? "JUP"
+            : q.token.symbol,
+        );
+        setSendAmount("");
+      } catch (err) {
+        setQuote(null);
+        setQuoteError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setQuoting(false);
+      }
+    },
+    [mint, amount],
+  );
+
+  function pickOpportunity(op: RankedOpportunity) {
+    setMint(op.row.mint);
+    setCustomMint(false);
+    setChartSymbol(op.row.symbol);
+    const held = holdings.find((h) => h.mint === op.row.mint);
+    const nextAmount = held ? String(Number(held.amount.toPrecision(6))) : amount;
+    if (held) setAmount(nextAmount);
+    workbenchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    void checkRoutes(op.row.mint, nextAmount);
   }
 
   async function waitConfirmed(sig: string, owner?: string, mintAddr?: string) {
@@ -363,6 +389,9 @@ export function App() {
 
   const best = quote?.routes.find((r) => r.id === quote.bestId) ?? null;
   const certain = quote?.routes.find((r) => r.id === quote.bestCertainId) ?? null;
+  const ranked = useMemo(() => (markets ? rankOpportunities(markets.rows) : []), [markets]);
+  const topOpp = ranked[0] ?? null;
+  const rankRows = showAll ? ranked : ranked.slice(0, 12);
   const boardRows = markets ? (showAll ? markets.rows : markets.rows.slice(0, 12)) : [];
   const listedHoldings = holdings.filter((h) => h.listed);
   const phaseLabel = (p: Phase): Key | null => {
@@ -372,6 +401,9 @@ export function App() {
     if (p === "confirming") return "phase_confirming";
     return null;
   };
+
+  const heroFromQuote = best?.viable === true;
+  const heroFromRank = !heroFromQuote && topOpp != null;
 
   return (
     <>
@@ -409,17 +441,17 @@ export function App() {
         <section className="hero">
           <p className="hero__lede">{t("lede", { exchange })}</p>
 
-          {best?.viable ? (
+          {heroFromQuote ? (
             <>
               <p className="hero__figure tnum" aria-live="polite">
-                {formatBaht(best.netThb, lang, 0)}
+                {formatBaht(best!.netThb, lang, 0)}
               </p>
               <span className="hero__unit">{t("baht")}</span>
               <p className="hero__qualifier">
-                {best.kind === "swap"
+                {best!.kind === "swap"
                   ? t("toBankSwap", {
                       from: quote!.token.symbol,
-                      to: best.sellSymbol,
+                      to: best!.sellSymbol,
                       exchange,
                     })
                   : t("toBankDirect", { from: quote!.token.symbol, exchange })}
@@ -438,7 +470,7 @@ export function App() {
               ) : quote && !quote.routes.some((r) => r.kind === "direct") ? (
                 <p className="hero__extra">{t("notListed", { exchange, from: quote.token.symbol })}</p>
               ) : null}
-              {certain && best.id !== certain.id ? (
+              {certain && best && best.id !== certain.id ? (
                 <p className="hero__warn">
                   {t("certainNote", {
                     exchange,
@@ -462,17 +494,130 @@ export function App() {
               <p className="hero__figure tnum">—</p>
               <p className="hero__qualifier">{t("noRoute")}</p>
             </>
+          ) : heroFromRank && topOpp.edgePct > 0.05 ? (
+            <>
+              <p className="hero__figure tnum" aria-live="polite">
+                {formatPct(topOpp.edgePct)}
+              </p>
+              <span className="hero__unit">{t("rankHeroUnit")}</span>
+              <p className="hero__qualifier">
+                {t("rankHeroSwap", {
+                  from: topOpp.row.symbol,
+                  to: topOpp.sellSymbol,
+                  exchange,
+                })}
+              </p>
+              {markets ? (
+                <p className="hero__meta">{t("pricedAt", { time: formatTime(markets.asOf, lang) })}</p>
+              ) : null}
+            </>
+          ) : heroFromRank ? (
+            <>
+              <p className="hero__figure tnum" aria-live="polite">
+                {formatPct(topOpp.effectiveGapPct)}
+              </p>
+              <span className="hero__unit">{t("rankHeroUnitGap")}</span>
+              <p className="hero__qualifier">
+                {t("rankHeroDirect", { from: topOpp.row.symbol, exchange })}
+              </p>
+              {markets ? (
+                <p className="hero__meta">{t("pricedAt", { time: formatTime(markets.asOf, lang) })}</p>
+              ) : null}
+            </>
           ) : (
             <>
               <p className="hero__figure tnum">—</p>
               <span className="hero__unit">{t("baht")}</span>
-              <p className="hero__qualifier">{t("emptyTitle")}</p>
+              <p className="hero__qualifier">{t("emptyTitle", { exchange })}</p>
               <p className="hero__meta">{t("emptyBody")}</p>
             </>
           )}
         </section>
 
-        <section className="workbench">
+        <section className="section rank">
+          <div className="section__head">
+            <h2 className="section__title">{t("rankTitle")}</h2>
+            <p className="section__note">
+              {t("rankNote", { exchange, bridges: "USDT / USDC / SOL" })}
+            </p>
+            {marketsError ? (
+              <p className="error">
+                {marketsError}{" "}
+                <button type="button" className="btn btn--ghost" onClick={() => void loadMarkets()}>
+                  {t("retry")}
+                </button>
+              </p>
+            ) : null}
+            {!markets && !marketsError ? <p className="field__help">{t("loadingMarkets")}</p> : null}
+          </div>
+
+          {ranked.length ? (
+            <>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t("colRank")}</th>
+                      <th>{t("colToken")}</th>
+                      <th>{t("colBestRoute")}</th>
+                      <th>{t("colEdge")}</th>
+                      <th>{t("colTokenGap")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rankRows.map((op, i) => (
+                      <tr
+                        key={op.row.mint}
+                        className={op.edgePct > 0.05 ? "is-best" : undefined}
+                      >
+                        <td className="tnum">{i + 1}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => pickOpportunity(op)}
+                          >
+                            {op.row.symbol}
+                          </button>
+                        </td>
+                        <td>
+                          {op.action === "swap"
+                            ? t("routeTipSwap", { to: op.sellSymbol })
+                            : t("routeTipDirect", { from: op.row.symbol })}
+                          {op.checkDeposit ? (
+                            <div className="field__help">
+                              {t("warn_network", { exchange, to: op.sellSymbol })}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className={`tnum ${op.edgePct > 0.05 ? "gap-pos" : ""}`}>
+                          {op.edgePct > 0.05 ? formatPct(op.edgePct) : t("same")}
+                        </td>
+                        <td
+                          className={`tnum ${(op.row.gapPct ?? 0) >= 0 ? "gap-pos" : "gap-neg"}`}
+                        >
+                          {op.row.gapPct == null ? "—" : formatPct(op.row.gapPct)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {ranked.length > 12 ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setShowAll((v) => !v)}
+                  style={{ marginTop: "1rem" }}
+                >
+                  {showAll ? t("showFewer") : t("showAll", { count: ranked.length })}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+
+        <section className="workbench" ref={workbenchRef} id="routes">
           <form
             className="panel"
             onSubmit={(e) => {

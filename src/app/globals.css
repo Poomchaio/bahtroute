@@ -236,6 +236,7 @@ button {
   gap: var(--space-2xl);
   padding-block: var(--space-3xl);
   border-bottom: 1px solid var(--color-rule);
+  scroll-margin-top: 5rem;
 }
 
 @media (min-width: 60rem) {
@@ -456,6 +457,10 @@ button {
 .section {
   padding-block: var(--space-3xl);
   border-bottom: 1px solid var(--color-rule);
+}
+
+.rank {
+  padding-block: var(--space-2xl) var(--space-3xl);
 }
 
 .section__head {

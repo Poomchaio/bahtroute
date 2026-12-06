@@ -10,23 +10,21 @@ Production URL: **https://bahtroute.vercel.app**
 
 ## Talk track
 
-1. **Hero empty → quote**  
-   Pick **JUP**, amount **5000**, click **Check routes**.  
-   Point at the big baht number: swap-to-SOL (or USDT) vs sending JUP as-is — usually ~1–2% more baht.
+1. **Ranked board first**  
+   Hero shows the top edge (e.g. +1.9% vs selling as-is). The table under **Best rates right now** ranks every Bitkub Solana token — swap-to-SOL/USDT tips float to the top.
 
-2. **Route table**  
-   Show via-USDT / via-USDC warnings (“confirm Solana deposit”).  
-   Prefer the **certain** route (via-SOL) if judges ask about deposits.
+2. **Tap a row (JUP works well)**  
+   It scrolls to route pricing and quotes your amount. Point at via-SOL vs direct baht.
 
-3. **Markets board**  
-   Scroll to Bitkub vs world price — USDT/SOL often positive gap (why swap-first wins).
+3. **Route warnings**  
+   via-USDT / via-USDC say “confirm Solana deposit”; prefer via-SOL when judges ask.
 
 4. **Thai**  
    Toggle **ไทย** — full UI bilingual.
 
 5. **Wallet (if time)**  
-   Connect Phantom → swap step dry-runs on-chain before signing → paste Bitkub Solana deposit → send.  
-   You never sell on Bitkub inside the app; last step is “open market on Bitkub”.
+   Connect Phantom → swap dry-run → Bitkub Solana deposit → send.  
+   App never sells on Bitkub; last step opens the Bitkub market.
 
 ## If RPC rate-limits
 
