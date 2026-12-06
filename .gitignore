@@ -1,0 +1,11 @@
+node_modules
+.next
+.cache
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+data/gap-log.jsonl
+data/*.log
+!data/gap-seed.jsonl
+.DS_Store
