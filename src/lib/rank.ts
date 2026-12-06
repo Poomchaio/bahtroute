@@ -14,6 +14,8 @@ export interface RankableRow {
   worldThb: number | null;
   gapPct: number | null;
   spreadPct: number;
+  /** 24h baht volume on the exchange; thin books inflate fake edges. */
+  volumeThb?: number;
   deposit?: "solana" | "check" | "no";
 }
 
@@ -33,6 +35,10 @@ export interface RankedOpportunity {
 }
 
 const BRIDGE_SYMBOLS = new Set(["USDT", "USDC", "SOL"]);
+/** Ignore swap edges on books this quiet — world gap is often stale. */
+const MIN_VOLUME_THB = 80_000;
+/** Caps how negative a token gap can be before we treat the edge as unreliable. */
+const MAX_UNDERPAY_PCT = 3.5;
 
 export function rankOpportunities(rows: RankableRow[]): RankedOpportunity[] {
   const bridges = rows.filter((r) => BRIDGE_SYMBOLS.has(r.symbol) && r.gapPct != null);
@@ -40,6 +46,7 @@ export function rankOpportunities(rows: RankableRow[]): RankedOpportunity[] {
 
   for (const row of rows) {
     if (row.gapPct == null) continue;
+    const volume = row.volumeThb ?? 0;
 
     if (BRIDGE_SYMBOLS.has(row.symbol)) {
       ranked.push({
@@ -66,14 +73,29 @@ export function rankOpportunities(rows: RankableRow[]): RankedOpportunity[] {
       }
     }
 
-    if (best && (best.gapPct ?? 0) > row.gapPct + 0.05) {
+    const liquidEnough = volume >= MIN_VOLUME_THB;
+    const gapBelievable = row.gapPct >= -MAX_UNDERPAY_PCT;
+    const canTrustEdge = liquidEnough && gapBelievable;
+
+    if (canTrustEdge && best && (best.gapPct ?? 0) > row.gapPct + 0.05) {
+      // Prefer certain Solana deposit when within 0.15pp of the richest bridge.
+      let tip = best;
+      const sol = bridges.find((b) => b.symbol === "SOL");
+      if (
+        sol?.gapPct != null &&
+        best.gapPct != null &&
+        best.symbol !== "SOL" &&
+        best.gapPct - sol.gapPct <= 0.15
+      ) {
+        tip = sol;
+      }
       ranked.push({
         row,
-        sellSymbol: best.symbol,
+        sellSymbol: tip.symbol,
         action: "swap",
-        effectiveGapPct: best.gapPct!,
-        edgePct: best.gapPct! - row.gapPct,
-        checkDeposit: best.deposit === "check" || best.symbol === "USDT" || best.symbol === "USDC",
+        effectiveGapPct: tip.gapPct!,
+        edgePct: tip.gapPct! - row.gapPct,
+        checkDeposit: tip.deposit === "check" || tip.symbol === "USDT" || tip.symbol === "USDC",
       });
     } else {
       ranked.push({
@@ -90,6 +112,7 @@ export function rankOpportunities(rows: RankableRow[]): RankedOpportunity[] {
   ranked.sort(
     (a, b) =>
       b.edgePct - a.edgePct ||
+      (b.row.volumeThb ?? 0) - (a.row.volumeThb ?? 0) ||
       b.effectiveGapPct - a.effectiveGapPct ||
       a.row.symbol.localeCompare(b.row.symbol),
   );

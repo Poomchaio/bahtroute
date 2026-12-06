@@ -36,6 +36,7 @@ interface MarketRow {
   worldThb: number | null;
   gapPct: number | null;
   spreadPct: number;
+  volumeThb?: number;
   deposit?: "solana" | "check" | "no";
 }
 
