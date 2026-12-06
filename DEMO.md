@@ -1,6 +1,6 @@
 # Demo script (≈3 minutes)
 
-Production URL: set after deploy (see README).
+Production URL: **https://bahtroute.vercel.app**
 
 ## Setup before judges arrive
 

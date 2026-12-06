@@ -6,6 +6,8 @@ BahtRoute prices every way to turn a Solana token into Thai baht on Bitkub — s
 
 Built for the [Coingecko × Superteam Long Tail Consumer Apps](https://earn.superteam.fun) hackathon.
 
+**Live:** [https://bahtroute.vercel.app](https://bahtroute.vercel.app) · **Demo script:** [DEMO.md](./DEMO.md) · **Repo:** [Poomchaio/bahtroute](https://github.com/Poomchaio/bahtroute)
+
 ## What it does
 
 1. Loads Bitkub’s Solana-reachable THB markets against Coingecko’s world price.
